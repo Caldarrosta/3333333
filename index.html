@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Caldarrosta</title>
+
+<!-- Icona incorporata: cuore rosso su sfondo bianco -->
+<link rel="icon" href='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><rect width="100%" height="100%" fill="white"/><g transform="translate(96,96)"><path d="M0 -26 C12 -46 48 -46 48 -10 C48 22 0 44 0 44 C0 44 -48 22 -48 -10 C-48 -46 -12 -46 0 -26 Z" fill="%23e63946"/></g></svg>'>
+
+<style>
+  :root{
+    --bg:#000;
+    --fg:#fff;
+    --accent:#e63946; /* rosso cuore */
+    --max-width:900px;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    background:var(--bg);
+    color:var(--fg);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+
+  /* Container generale */
+  .app{
+    height:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+  }
+
+  /* Schermata 1: messaggio iniziale */
+  .screen{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    box-sizing:border-box;
+  }
+  .box{
+    max-width:var(--max-width);
+    width:100%;
+    text-align:center;
+  }
+
+  .greeting{
+    font-size:clamp(20px,5vw,30px);
+    line-height:1.3;
+    color:var(--fg);
+    margin:0 auto 20px;
+    white-space:pre-wrap; /* per andare a capo */
+    word-wrap:break-word;
+    word-break:break-word;
+  }
+
+  /* area per il cuore bottone (appare dopo la digitazione) */
+  .heart-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:76px;
+    height:76px;
+    border-radius:50%;
+    background:transparent;
+    border:3px solid var(--accent);
+    color:var(--accent);
+    font-size:34px;
+    cursor:pointer;
+    transition:transform .18s ease;
+    outline:none;
+    margin-top:10px;
+  }
+  .heart-btn:active{ transform:scale(.95); }
+
+  /* Schermata carosello */
+  .gallery{
+    position:absolute;
+    inset:0;
+    display:none; /* mostrata dopo click */
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    box-sizing:border-box;
+  }
+  .gallery.active{ display:flex; }
+
+  .carousel{
+    width:100%;
+    max-width:var(--max-width);
+    height:70vh;
+    max-height:720px;
+    position:relative;
+    overflow:hidden;
+    border-radius:14px;
+    background:#111;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  .carousel img{
+    max-width:100%;
+    max-height:100%;
+    display:block;
+    margin:auto;
+    user-select:none;
+    -webkit-user-drag:none;
+    pointer-events:none;
+  }
+
+  .caption{
+    margin-top:12px;
+    font-size:clamp(14px,2.4vw,18px);
+    text-align:center;
+    max-width:var(--max-width);
+    color:var(--fg);
+  }
+
+  /* Arrows */
+  .arrow{
+    position:absolute;
+    top:50%;
+    transform:translateY(-50%);
+    width:44px;height:44px;border-radius:8px;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,0.06);
+    color:var(--fg);
+    cursor:pointer;
+    user-select:none;
+  }
+  .arrow.left{ left:10px; }
+  .arrow.right{ right:10px; }
+
+  /* cuore in basso per l'animazione */
+  .bottom-heart{
+    position:fixed;
+    bottom:18px;
+    left:50%;
+    transform:translateX(-50%);
+    width:62px;height:62px;border-radius:50%;
+    background:transparent;border:3px solid var(--accent);
+    color:var(--accent);font-size:28px;display:flex;
+    align-items:center;justify-content:center;cursor:pointer;
+    z-index:40;
+  }
+
+  /* cascata di cuori (container assoluto) */
+  .hearts-layer{
+    pointer-events:none;
+    position:absolute;
+    inset:0;
+    overflow:hidden;
+    z-index:30;
+  }
+
+  /* animazione singolo cuore */
+  .falling-heart{
+    position:absolute;
+    top:-60px;
+    font-size:22px;
+    animation:fall linear forwards;
+    opacity:0.95;
+    text-shadow:0 2px 6px rgba(0,0,0,0.6);
+  }
+  @keyframes fall{
+    to{
+      transform:translateY(120vh) rotate(360deg) scale(.9);
+      opacity:0;
+    }
+  }
+
+  /* semplice indicatore di swipe/hint */
+  .hint{
+    margin-top:8px;font-size:12px;color:rgba(255,255,255,0.5)
+  }
+
+  /* nascondi elementi su schermo piccolo o grande se serve */
+  @media (max-height:420px){
+    .carousel{ height:56vh; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Schermata 1 -->
+  <section class="screen" id="welcomeScreen" aria-hidden="false">
+    <div class="box">
+      <p id="greeting" class="greeting" aria-live="polite"></p>
+
+      <!-- Bottone cuore che appare dopo la digitazione -->
+      <button id="openGalleryBtn" class="heart-btn" title="Apri il carosello" style="display:none">
+        ❤️
+      </button>
+    </div>
+  </section>
+
+  <!-- Schermata 2: carosello -->
+  <section class="gallery" id="galleryScreen" aria-hidden="true">
+    <div class="carousel" id="carousel" tabindex="0" aria-live="polite">
+      <div class="arrow left" id="prevBtn" aria-label="Immagine precedente">◀</div>
+      <div class="arrow right" id="nextBtn" aria-label="Immagine successiva">▶</div>
+      <!-- immagine verrà inserita qui -->
+      <div id="imageWrapper" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
+      <div class="hearts-layer" id="heartsLayer" aria-hidden="true"></div>
+    </div>
+
+    <div class="caption" id="caption"></div>
+    <div class="hint"></div>
+  </section>
+
+  <!-- cuore in basso -->
+  <button id="bottomHeart" class="bottom-heart" title="Mostra cuori">❤️</button>
+</div>
+
+<script>
+/* ===========================
+   CONFIGURAZIONE / TESTO
+   ===========================
+   Se vuoi cambiare la frase iniziale modifica la variabile `initialMessage`.
+   Se vuoi cambiare il percorso del file JSON delle immagini modifica `IMAGES_JSON`.
+*/
+const initialMessage = `................................................................................................................................................`;
+const IMAGES_JSON = 'images.json'; // nome del manifest delle immagini (metti nella stessa cartella)
+const TYPING_SPEED = 24; // ms per carattere (modifica per velocità)
+const HEART_FALL_COUNT = 30; // numero di cuori nella cascata
+
+/* ===========================
+   TYPING ANIMATION
+   =========================== */
+const greetingEl = document.getElementById('greeting');
+const openGalleryBtn = document.getElementById('openGalleryBtn');
+let typedIndex = 0;
+
+function typeText(text, onComplete){
+  greetingEl.textContent = '';
+  typedIndex = 0;
+  const words = text;
+  const timer = setInterval(()=>{
+    // aggiunge un carattere alla volta (rispetta gli spazi e i ritorni a capo)
+    greetingEl.textContent = words.slice(0, ++typedIndex);
+    // Assicura che il testo resti centrato e vada a capo automaticamente grazie al CSS
+    if(typedIndex >= words.length){
+      clearInterval(timer);
+      if(onComplete) onComplete();
+    }
+  }, TYPING_SPEED);
+}
+
+/* Alla fine della digitazione mostra il cuore */
+function onTypingComplete(){
+  openGalleryBtn.style.display = 'inline-flex';
+  openGalleryBtn.animate([{transform:'scale(0.6)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:320,easing:'cubic-bezier(.2,.9,.2,1)'});
+}
+
+/* Avvia typing subito */
+typeText(initialMessage, onTypingComplete);
+
+/* Permetti all'utente di modificare facilmente la frase: modifica `initialMessage` sopra. */
+
+/* ===========================
+   NAVIGAZIONE SCREEN
+   =========================== */
+const welcomeScreen = document.getElementById('welcomeScreen');
+const galleryScreen = document.getElementById('galleryScreen');
+
+openGalleryBtn.addEventListener('click', ()=>{ showGallery(); });
+
+function showGallery(){
+  welcomeScreen.setAttribute('aria-hidden','true');
+  galleryScreen.setAttribute('aria-hidden','false');
+  galleryScreen.classList.add('active');
+  // carica immagini (se non caricate)
+  if(!window.galleryLoaded) loadImages();
+}
+
+/* ===========================
+   CAROSELLO: caricamento immagini dal JSON
+   =========================== */
+const imageWrapper = document.getElementById('imageWrapper');
+const captionEl = document.getElementById('caption');
+
+let images = []; // {file,caption}
+let currentIndex = 0;
+window.galleryLoaded = false;
+
+async function loadImages(){
+  try{
+    const res = await fetch(IMAGES_JSON, {cache:'no-store'});
+    if(!res.ok) throw new Error('Impossibile leggere ' + IMAGES_JSON + ' (prova con un server o GitHub Pages).');
+    const data = await res.json();
+    if(!Array.isArray(data) || data.length === 0) {
+      throw new Error('images.json vuoto o malformato.');
+    }
+    images = data;
+    window.galleryLoaded = true;
+    currentIndex = 0;
+    showImage(currentIndex);
+  }catch(err){
+    console.error(err);
+    // Mostra messaggio di errore utente-friendly
+    imageWrapper.innerHTML = `<div style="color:rgba(255,255,255,0.7);max-width:680px;text-align:center;padding:20px">Errore: non riesco a caricare le immagini. Assicurati che <code>${IMAGES_JSON}</code> esista nella stessa cartella e che il sito sia servito da un server (vedi istruzioni).<br><br>${err.message}</div>`;
+    captionEl.textContent = '';
+  }
+}
+
+/* Mostra immagine con gestione del caricamento e fallback */
+function showImage(i){
+  if(!images || images.length===0) return;
+  currentIndex = ((i%images.length)+images.length)%images.length;
+  const item = images[currentIndex];
+  imageWrapper.innerHTML = ''; // reset
+  const img = new Image();
+  img.alt = item.caption || ('Immagine ' + (currentIndex+1));
+  img.loading = 'lazy';
+  img.src = item.file;
+  img.addEventListener('error', ()=>{
+    imageWrapper.innerHTML = `<div style="color:rgba(255,255,255,0.6);text-align:center;padding:20px">Non riesco a caricare <strong>${item.file}</strong>. Controlla il percorso.</div>`;
+    captionEl.textContent = item.caption || '';
+  });
+  img.addEventListener('load', ()=>{ /* ok */ });
+  imageWrapper.appendChild(img);
+  captionEl.textContent = item.caption || '';
+}
+
+/* Frecce e navigazione */
+document.getElementById('prevBtn').addEventListener('click', ()=> showImage(currentIndex-1));
+document.getElementById('nextBtn').addEventListener('click', ()=> showImage(currentIndex+1));
+
+/* Swipe support (touch) */
+let startX = null;
+let startTime = 0;
+const carousel = document.getElementById('carousel');
+
+carousel.addEventListener('touchstart', (e)=>{
+  const t = e.touches[0];
+  startX = t.clientX;
+  startTime = Date.now();
+}, {passive:true});
+
+carousel.addEventListener('touchend', (e)=>{
+  if(startX === null) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - startX;
+  const dt = Date.now() - startTime;
+  startX = null;
+  if(Math.abs(dx) > 40 && dt < 600){
+    if(dx < 0) showImage(currentIndex+1);
+    else showImage(currentIndex-1);
+  }
+}, {passive:true});
+
+/* Doppio tocco per la cascata di cuori */
+let lastTap = 0;
+carousel.addEventListener('touchend', (e)=>{
+  const now = Date.now();
+  if(now - lastTap < 300){
+    // doppio tap
+    launchHearts(HEART_FALL_COUNT);
+  }
+  lastTap = now;
+});
+
+/* ===========================
+   CASCATA DI CUORI
+   =========================== */
+const heartsLayer = document.getElementById('heartsLayer');
+const bottomHeart = document.getElementById('bottomHeart');
+bottomHeart.addEventListener('click', ()=> launchHearts(HEART_FALL_COUNT));
+
+function launchHearts(n){
+  for(let k=0;k<n;k++){
+    createFallingHeart(k);
+  }
+  // rimuove i cuori dopo 6s per pulizia
+  setTimeout(()=>{ heartsLayer.innerHTML=''; }, 6500);
+}
+
+function createFallingHeart(index){
+  const el = document.createElement('div');
+  el.className = 'falling-heart';
+  el.innerText = '❤️';
+  // posizioni e durata casuali
+  const x = Math.random()*100; // percent
+  const delay = Math.random()*1.2; // sec
+  const dur = 3 + Math.random()*2.2; // sec
+  el.style.left = `calc(${x}% - 20px)`;
+  el.style.animationDuration = `${dur}s`;
+  el.style.animationDelay = `${delay}s`;
+  el.style.fontSize = `${12 + Math.random()*28}px`;
+  el.style.opacity = (0.7 + Math.random()*0.3);
+  heartsLayer.appendChild(el);
+}
+
+/* ===========================
+   ALTRE PICCOLE FUNZIONALITÀ
+   =========================== */
+
+/* Permette di riavviare la scrittura cliccando sulla frase */
+greetingEl.addEventListener('click', ()=>{
+  typeText(initialMessage, onTypingComplete);
+  openGalleryBtn.style.display='none';
+});
+
+/* Modalità accessibilità: invio da tastiera apre galleria */
+document.addEventListener('keydown',(e)=>{
+  if(e.key === 'Enter' && galleryScreen.getAttribute('aria-hidden') === 'true'){
+    showGallery();
+  }
+});
+
+/* Caricamento iniziale: se vuoi che la galleria sia già visibile, togli il commento qui sotto */
+// showGallery();
+
+</script>
+</body>
+</html>
